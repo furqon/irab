@@ -100,6 +100,7 @@ export function analyzeToken(
       meaning: best.exampleMeaning || null,
       confidence: 1.0,
       source: "database",
+      chapterId: best.chapterId,
     };
   }
 
@@ -149,7 +150,11 @@ export function createAIBasedAnalysis(
 }
 
 function detectRumusFromToken(token: string): RumusCategory | null {
-  if (token.startsWith("است") && token.length >= 6) return "6";
+  // Rumus 6 (Istaf'ala): Mudhori' starts with يست/تست/نست/أست, Amr starts with است
+  if (token.length >= 6) {
+    if (token.startsWith("يست") || token.startsWith("تست") || token.startsWith("أست") || token.startsWith("نست")) return "6";
+    if (token.startsWith("است")) return "6";
+  }
   if (token.startsWith("افتع") && token.length >= 5) return "5C";
   if (token.startsWith("انفع") && token.length >= 5) return "5D";
   if (token.startsWith("تفعل") && token.length >= 5) return "5A";

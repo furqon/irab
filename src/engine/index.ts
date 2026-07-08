@@ -49,6 +49,8 @@ export interface TokenAnalysis {
   source: AnalysisSource;
   prefix?: string;
   isParticle?: boolean;
+  /** Chapter ID for full Tashrif lookup (DB-sourced tokens only) */
+  chapterId?: string;
 }
 
 /** Result of analyzing an entire sentence */
@@ -221,5 +223,7 @@ export { normalize, removeDiacritics } from "./normalizer";
 export { extractRoot, isValidRoot } from "./root-extractor";
 export { getAllRumus, getRumusIndonesian, getRumusColor } from "./rumus-mapper";
 export type { PatternIndexEntry, PatternIndex } from "./pattern-index";
+export { getTashrifByChapterId } from "./tashrif-lookup";
+export type { TashrifData, TenseTable, ConjugationRow, DerivedForm } from "./tashrif-lookup";
 export { configureAI, getConfig, isAIEnabled, getPendingReviews, getUnreviewed, clearCache, getCacheStats } from "@/ai";
 export type { AIProvider } from "@/ai";
