@@ -1,0 +1,9 @@
+1. https://github.com/linuxscout/sarf
+2. https://github.com/Rashidbm/pysarf
+3. https://github.com/linuxscout/arramooz
+4. https://github.com/linuxscout/arramooz-pysqlite
+5. https://github.com/robaleman/arabic-conjugation
+6. https://github.com/qutuf/qutuf
+7. https://github.com/arabiyya-app/sarf
+8. https://github.com/mustafa0x/quran-morphology
+9. https://github.com/islamAndAi/QURAN-NLP
