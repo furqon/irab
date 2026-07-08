@@ -15,8 +15,10 @@
     "test:watch": "vitest"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^0.110.0",
     "@arabiyya/sarf": "^6.1.0",
     "arabic-utils": "^6.0.1",
+    "openai": "^6.45.0",
     "vue": "^3.5.0"
   },
   "devDependencies": {

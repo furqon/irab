@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, computed, onMounted } from "vue";
-import { analyzeSentence, initializeEngine } from "@/engine";
+import { analyzeSentence, analyzeSentenceWithAI, initializeEngine, configureAI, getConfig, type AIProvider } from "@/engine";
 import type { SentenceAnalysis } from "@/engine";
 
 const inputText = ref("");
@@ -8,6 +8,13 @@ const isAnalyzing = ref(false);
 const result = ref<SentenceAnalysis | null>(null);
 const error = ref<string | null>(null);
 const showStats = ref(false);
+const showAISettings = ref(false);
+
+// AI Settings
+const aiProvider = ref("none");
+const aiApiKey = ref("");
+const aiModel = ref("gpt-4o-mini");
+const useAI = ref(false);
 
 const sampleSentences = [
   "يَسْتَغْفِرُ اللهَ",
@@ -21,6 +28,17 @@ const sampleSentences = [
 ];
 
 const hasResults = computed(() => result.value !== null && result.value.tokens.length > 0);
+
+const aiStatusText = computed(() => {
+  if (useAI.value && aiApiKey.value) return "AI Aktif";
+  if (useAI.value && !aiApiKey.value) return "AI: Isi API Key";
+  return "AI Nonaktif";
+});
+
+const aiStatusClass = computed(() => {
+  if (useAI.value && aiApiKey.value) return "bg-green-100 text-green-700 border-green-200";
+  return "bg-gray-100 text-gray-500 border-gray-200";
+});
 
 function getRumusBadgeClass(rumus: string | null): string {
   if (!rumus) return "rumus-badge-unknown";
@@ -52,28 +70,43 @@ function getSourceLabel(source: string): string {
 function getSourceBadgeClass(source: string): string {
   switch (source) {
     case "database": return "bg-green-100 text-green-700 border-green-200";
+    case "ai_fallback": return "bg-purple-100 text-purple-700 border-purple-200";
     case "heuristic": return "bg-yellow-100 text-yellow-700 border-yellow-200";
     default: return "bg-gray-100 text-gray-600 border-gray-200";
   }
 }
 
-function analyze() {
+function applyAISettings() {
+  configureAI({
+    provider: useAI.value && aiApiKey.value ? (aiProvider.value as AIProvider) : "none",
+    apiKey: aiApiKey.value,
+    model: aiModel.value,
+  });
+}
+
+async function analyze() {
   if (!inputText.value.trim()) return;
 
   isAnalyzing.value = true;
   error.value = null;
   result.value = null;
 
-  setTimeout(() => {
-    try {
+  try {
+    if (useAI.value && aiApiKey.value) {
+      applyAISettings();
+      const analysis = await analyzeSentenceWithAI(inputText.value);
+      result.value = analysis;
+    } else {
+      // Ensure AI is disabled for sync analysis
+      configureAI({ provider: "none", apiKey: "" });
       const analysis = analyzeSentence(inputText.value);
       result.value = analysis;
-    } catch (e) {
-      error.value = e instanceof Error ? e.message : "Terjadi kesalahan saat menganalisis";
-    } finally {
-      isAnalyzing.value = false;
     }
-  }, 50);
+  } catch (e) {
+    error.value = e instanceof Error ? e.message : "Terjadi kesalahan saat menganalisis";
+  } finally {
+    isAnalyzing.value = false;
+  }
 }
 
 function loadSample(sample: string) {
@@ -89,6 +122,13 @@ function clearAnalysis() {
 
 onMounted(() => {
   initializeEngine();
+  const savedConfig = getConfig();
+  if (savedConfig.provider !== "none" && savedConfig.apiKey) {
+    useAI.value = true;
+    aiProvider.value = savedConfig.provider;
+    aiApiKey.value = savedConfig.apiKey;
+    aiModel.value = savedConfig.model;
+  }
 });
 </script>
 
@@ -104,6 +144,12 @@ onMounted(() => {
             </p>
           </div>
           <div class="flex items-center gap-3">
+            <span
+              class="rounded-full border px-3 py-1 text-xs font-medium"
+              :class="aiStatusClass"
+            >
+              {{ aiStatusText }}
+            </span>
             <span class="rounded-full bg-blue-50 px-3 py-1 text-xs font-medium text-blue-600">
               Stage 1
             </span>
@@ -120,6 +166,72 @@ onMounted(() => {
           (pola morfologi) kata per kata
         </p>
       </div>
+
+      <!-- AI Settings Panel -->
+      <section class="mb-6">
+        <button
+          class="flex w-full items-center justify-between rounded-lg border border-gray-200 bg-white px-4 py-2.5 text-sm text-gray-600 transition-all hover:bg-gray-50"
+          @click="showAISettings = !showAISettings"
+        >
+          <span>⚙️ Pengaturan AI</span>
+          <span class="text-xs text-gray-400">{{ showAISettings ? "▲" : "▼" }}</span>
+        </button>
+
+        <div v-if="showAISettings" class="mt-2 rounded-lg border border-gray-200 bg-white p-4 shadow-sm">
+          <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div class="flex items-center gap-3">
+              <input
+                id="use-ai"
+                v-model="useAI"
+                type="checkbox"
+                class="h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500"
+              />
+              <label for="use-ai" class="text-sm font-medium text-gray-700">
+                Gunakan AI untuk kata tidak dikenal
+              </label>
+            </div>
+
+            <div>
+              <label class="block text-xs font-medium text-gray-500">Provider</label>
+              <select
+                v-model="aiProvider"
+                class="mt-1 w-full rounded-md border border-gray-200 bg-gray-50 px-3 py-1.5 text-sm text-gray-700"
+                :disabled="!useAI"
+              >
+                <option value="openai">OpenAI</option>
+                <option value="anthropic">Anthropic</option>
+                <option value="ollama">Ollama (Local)</option>
+                <option value="none">Tidak Ada</option>
+              </select>
+            </div>
+
+            <div>
+              <label class="block text-xs font-medium text-gray-500">API Key</label>
+              <input
+                v-model="aiApiKey"
+                type="password"
+                placeholder="sk-..."
+                class="mt-1 w-full rounded-md border border-gray-200 bg-gray-50 px-3 py-1.5 text-sm text-gray-700"
+                :disabled="!useAI"
+              />
+            </div>
+
+            <div>
+              <label class="block text-xs font-medium text-gray-500">Model</label>
+              <input
+                v-model="aiModel"
+                type="text"
+                placeholder="gpt-4o-mini"
+                class="mt-1 w-full rounded-md border border-gray-200 bg-gray-50 px-3 py-1.5 text-sm text-gray-700"
+                :disabled="!useAI"
+              />
+            </div>
+          </div>
+          <p v-if="useAI && !aiApiKey" class="mt-2 text-xs text-amber-600">
+            Masukkan API Key untuk mengaktifkan analisis AI
+          </p>
+        </div>
+      </section>
 
       <section class="mb-8">
         <div class="rounded-xl border border-gray-200 bg-white p-6 shadow-sm">
@@ -196,6 +308,7 @@ onMounted(() => {
 
           <div class="mt-2 flex gap-4 text-xs text-gray-400">
             <span>Database: {{ result?.stats.knownTokens }}</span>
+            <span v-if="result?.stats.aiTokens">AI: {{ result?.stats.aiTokens }}</span>
             <span>Perkiraan: {{ result?.stats.heuristicTokens }}</span>
           </div>
         </div>
@@ -286,18 +399,22 @@ onMounted(() => {
           >
             {{ showStats ? "Sembunyikan" : "Tampilkan" }} statistik engine
           </button>
-          <div v-if="showStats" class="mt-2 grid grid-cols-3 gap-4 text-xs text-gray-500">
+          <div v-if="showStats" class="mt-2 grid grid-cols-4 gap-4 text-xs text-gray-500">
             <div>
               <span class="font-medium text-gray-700">{{ result?.stats.totalPatterns }}</span>
-              total pola dalam database
+              total pola
             </div>
             <div>
               <span class="font-medium text-green-600">{{ result?.stats.knownTokens }}</span>
-              kata dikenal (database)
+              database
+            </div>
+            <div>
+              <span class="font-medium text-purple-600">{{ result?.stats.aiTokens }}</span>
+              AI
             </div>
             <div>
               <span class="font-medium text-yellow-600">{{ result?.stats.heuristicTokens }}</span>
-              kata perkiraan (heuristic)
+              perkiraan
             </div>
           </div>
         </div>

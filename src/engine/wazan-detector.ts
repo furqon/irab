@@ -2,8 +2,8 @@
  * Wazan Detector
  *
  * Core detection engine that looks up tokens in the Pattern Index
- * and returns structured analysis results. Falls back to heuristics
- * when DB lookup fails (full AI fallback is Sprint 2).
+ * and returns structured analysis results. Falls back to heuristic
+ * or AI analysis when DB lookup fails.
  */
 
 import type { TokenAnalysis, RumusCategory, FunctionalType, Dhomir } from "./index";
@@ -11,6 +11,7 @@ import { lookupInIndex, buildPatternIndex } from "./pattern-index";
 import type { PatternIndexEntry } from "./pattern-index";
 import { extractRoot, isValidRoot, guessRoot } from "./root-extractor";
 import { normalize } from "./normalizer";
+import type { AIAnalysisResult } from "@/ai";
 
 /** Result of a Wazan detection attempt */
 export interface DetectionResult {
@@ -57,6 +58,10 @@ export function detectWazan(token: string, stripped: string): DetectionResult {
   return { found: false, entries: [], normalized, stripped: strippedNorm };
 }
 
+/**
+ * Analyze a single token synchronously (DB lookup + heuristic fallback).
+ * For AI-powered analysis, use analyzeTokenWithAI.
+ */
 export function analyzeToken(
   original: string,
   normalized: string,
@@ -111,6 +116,35 @@ export function analyzeToken(
     meaning: null,
     confidence: 0.3,
     source: "heuristic",
+  };
+}
+
+/**
+ * Analyze a token with optional AI fallback.
+ * Used when the token is not found in the DB and AI is enabled.
+ */
+export function createAIBasedAnalysis(
+  original: string,
+  normalized: string,
+  stripped: string,
+  aiResult: AIAnalysisResult | null,
+): TokenAnalysis {
+  if (!aiResult) {
+    // AI returned nothing — use heuristic
+    return analyzeToken(original, normalized, stripped, false);
+  }
+
+  return {
+    token: original,
+    normalized,
+    root: aiResult.root,
+    wazan: aiResult.wazan,
+    rumus: aiResult.rumus,
+    type: aiResult.type,
+    dhomir: aiResult.dhomir,
+    meaning: aiResult.meaning || null,
+    confidence: aiResult.confidence,
+    source: "ai_fallback",
   };
 }
 
