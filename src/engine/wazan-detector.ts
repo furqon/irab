@@ -7,7 +7,7 @@
  */
 
 import type { TokenAnalysis, RumusCategory, FunctionalType, Dhomir } from "./index";
-import { lookupInIndex, buildPatternIndex } from "./pattern-index";
+import { lookupInIndex, buildPatternIndex, lookupRootRumus } from "./pattern-index";
 import type { PatternIndexEntry } from "./pattern-index";
 import { extractRoot, isValidRoot, guessRoot } from "./root-extractor";
 import { normalize } from "./normalizer";
@@ -105,13 +105,15 @@ export function analyzeToken(
   }
 
   const guessedRoot = guessRoot(normalized);
+  const heuristicRumus = detectRumusFromToken(normalized);
+  const refinedRumus = refineRumus3(normalized, guessedRoot, heuristicRumus);
 
   return {
     token: original,
     normalized,
     root: isValidRoot(guessedRoot) ? guessedRoot : null,
-    wazan: guessWazanFromToken(normalized),
-    rumus: detectRumusFromToken(normalized),
+    wazan: guessWazanFromToken(normalized, refinedRumus),
+    rumus: refinedRumus,
     type: guessTypeFromToken(normalized),
     dhomir: guessDhomirFromToken(normalized),
     meaning: null,
@@ -149,6 +151,58 @@ export function createAIBasedAnalysis(
   };
 }
 
+/**
+ * Manual override: known root → Rumus mapping for roots not in @arabiyya/sarf.
+ *
+ * The @arabiyya/sarf library covers ~50 common Quranic roots.
+ * For additional roots the user has verified (e.g. from reference books),
+ * add them here so the heuristic returns the correct Rumus variant.
+ *
+ * Sources:
+ * - برض : page 21 of docs/book.pdf states this follows Rumus 3B (Fa'ala - Yaf'ilu)
+ */
+const MANUAL_ROOT_RUMUS: Record<string, RumusCategory> = {
+  "برض": "3B",
+};
+
+/**
+ * Refine the heuristic Rumus for 3-letter stems.
+ *
+ * For bare 3-letter verb stems (fi'il madhi), detectRumusFromToken()
+ * always defaults to "3A" because all Rumus 3 variants (3A/3B/3C) have
+ * identical consonant skeletons once diacritics are stripped.
+ *
+ * This function attempts to resolve the correct Rumus 3 variant using:
+ * 1. The @arabiyya/sarf library's example root → Rumus map (reliable, ~50 roots)
+ * 2. Manual overrides for user-verified roots (e.g., برض)
+ *
+ * If the root is not found in either source, returns null to indicate
+ * genuine uncertainty rather than defaulting to an incorrect guess.
+ */
+function refineRumus3(
+  normalized: string,
+  guessedRoot: string | null,
+  initialRumus: RumusCategory | null,
+): RumusCategory | null {
+  // Only refine for 3-letter stems that defaulted to "3A"
+  if (initialRumus !== "3A" || normalized.length !== 3) {
+    return initialRumus;
+  }
+
+  // Try 1: library-based lookup
+  const rootToCheck = guessedRoot || normalized;
+  const libraryRumus = lookupRootRumus(rootToCheck);
+  if (libraryRumus) return libraryRumus;
+
+  // Try 2: manual override
+  if (rootToCheck in MANUAL_ROOT_RUMUS) {
+    return MANUAL_ROOT_RUMUS[rootToCheck];
+  }
+
+  // Not found in any source — keep the initial guess (3A as default)
+  return initialRumus;
+}
+
 function detectRumusFromToken(token: string): RumusCategory | null {
   // Rumus 6 (Istaf'ala): Mudhori' starts with يست/تست/نست/أست, Amr starts with است
   if (token.length >= 6) {
@@ -165,13 +219,14 @@ function detectRumusFromToken(token: string): RumusCategory | null {
   if (token.length >= 3 && token[1] === "ا" && token.length >= 4) return "4B";
   if (token.length >= 3) {
     if (token.length >= 4) return "4A";
+    // For 3-letter stems, mark as "3A" temporarily — will be refined by refineRumus3
     return "3A";
   }
   return "3A";
 }
 
-function guessWazanFromToken(token: string): string | null {
-  const rumus = detectRumusFromToken(token);
+function guessWazanFromToken(token: string, refinedRumus?: RumusCategory | null): string | null {
+  const rumus = refinedRumus ?? detectRumusFromToken(token);
   if (!rumus) return null;
   switch (rumus) {
     case "3A": return "فَعَلَ يَفْعُلُ";

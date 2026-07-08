@@ -75,6 +75,71 @@ const K_FAIL = "\u0641\u0627\u0639\u0644"; // فاعل
 const K_MAFOOL = "\u0645\u0641\u0639\u0648\u0644"; // مفعول
 const K_MASDAR = "\u0645\u0635\u062F\u0631"; // مصدر
 
+/**
+ * Root-to-Rumus map: built alongside the pattern index.
+ * Maps normalized 3-letter roots to their known Rumus category.
+ */
+export type RootRumusMap = Map<string, RumusCategory>;
+
+let cachedRootRumusMap: RootRumusMap | null = null;
+
+/**
+ * Build a map from 3-letter root → Rumus category.
+ * Uses all chapter example roots from the @arabiyya/sarf library.
+ * Where a root appears in multiple form variants, prefers the primary (shorter formId).
+ */
+export function buildRootRumusMap(): RootRumusMap {
+  if (cachedRootRumusMap) return cachedRootRumusMap;
+
+  const map: RootRumusMap = new Map();
+  const verbTypes = ["sahih", "ajwaf", "naaqis", "mithaal"];
+
+  console.log(`[PatternIndex] Building root→Rumus map from ${verbTypes.length} verb types...`);
+
+  for (const verbType of verbTypes) {
+    const chapters = sarfHelpers.getChaptersForType(verbType);
+    if (!chapters || !(chapters as unknown[]).length) continue;
+
+    for (const chapter of chapters) {
+      const rootLetters = (chapter.root_letters as Array<Record<string, unknown>>) || [];
+      const firstRoot = rootLetters[0];
+      if (!firstRoot) continue;
+      const rootArabic = firstRoot?.arabic as Record<string, string> || {};
+      const root = Object.values(rootArabic).join("");
+      if (!root || root.length < 3) continue;
+
+      const formObj = chapter.form as Record<string, unknown> | undefined;
+      const formEnglish = (formObj?.english as string) || "";
+      const rumus = FORM_TO_RUMUS[formEnglish];
+      if (!rumus) continue;
+
+      // For Rumus 3 variants: prefer earlier form (1a over 1d, 1b over 1e, 1c over 1f)
+      // Store the first (primary) mapping found
+      if (!map.has(root)) {
+        map.set(root, rumus);
+      } else if (rumus.startsWith("3") && formEnglish.length === 2) {
+        // Primary forms (1a, 1b, 1c) override secondary (1d, 1e, 1f)
+        map.set(root, rumus);
+      }
+    }
+  }
+
+  cachedRootRumusMap = map;
+  return map;
+}
+
+/**
+ * Look up the expected Rumus category for a 3-letter root.
+ */
+export function lookupRootRumus(root: string): RumusCategory | null {
+  const map = buildRootRumusMap();
+  return map.get(root) || null;
+}
+
+export function getRootRumusMapSize(): number {
+  return buildRootRumusMap().size;
+}
+
 export function buildPatternIndex(): PatternIndex {
   if (cachedIndex) return cachedIndex;
 
@@ -91,6 +156,8 @@ export function buildPatternIndex(): PatternIndex {
   }
 
   cachedIndex = index;
+  // Warm up root->Rumus map
+  buildRootRumusMap();
   return index;
 }
 
@@ -262,4 +329,5 @@ export function getIndexSize(index: PatternIndex): number {
 
 export function clearIndexCache(): void {
   cachedIndex = null;
+  cachedRootRumusMap = null;
 }
