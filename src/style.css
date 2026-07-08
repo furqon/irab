@@ -1,0 +1,58 @@
+/* Arabic Font - Amiri (classic Arabic typeface) */
+@import url("https://fonts.googleapis.com/css2?family=Amiri:ital,wght@0,400;0,700;1,400;1,700&display=swap");
+@import url("https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap");
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+  }
+
+  body {
+    @apply bg-gray-50 text-gray-900 antialiased;
+  }
+
+  /* Arabic text styling */
+  .arabic {
+    font-family: "Amiri", "Noto Naskh Arabic", "Traditional Arabic", serif;
+    @apply text-2xl leading-relaxed;
+  }
+
+  .arabic-sm {
+    font-family: "Amiri", "Noto Naskh Arabic", "Traditional Arabic", serif;
+    @apply text-lg leading-relaxed;
+  }
+}
+
+@layer components {
+  /* Rumus category badges */
+  .rumus-badge-3 {
+    @apply bg-blue-100 text-blue-800 border border-blue-200;
+  }
+  .rumus-badge-4 {
+    @apply bg-emerald-100 text-emerald-800 border border-emerald-200;
+  }
+  .rumus-badge-5 {
+    @apply bg-amber-100 text-amber-800 border border-amber-200;
+  }
+  .rumus-badge-6 {
+    @apply bg-purple-100 text-purple-800 border border-purple-200;
+  }
+  .rumus-badge-unknown {
+    @apply bg-gray-100 text-gray-600 border border-gray-200;
+  }
+
+  /* Confidence indicators */
+  .confidence-high {
+    @apply bg-green-500;
+  }
+  .confidence-medium {
+    @apply bg-yellow-500;
+  }
+  .confidence-low {
+    @apply bg-red-400;
+  }
+}
